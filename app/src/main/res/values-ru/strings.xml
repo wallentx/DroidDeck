@@ -343,6 +343,8 @@
     <string name="mode_client">Клиент</string>
     <string name="mode_mangoapp">Оверлей производительности</string>
     <string name="mode_mangoapp_hint">Отключите, если игры вылетают или показывают черный экран в режиме Deck. Вступит в силу в следующей сессии.</string>
+    <string name="mode_steam_ui_software">Программный интерфейс Steam</string>
+    <string name="mode_steam_ui_software_hint">Рисует меню Steam процессором вместо GPU. Медленнее; включите, если интерфейс Steam зависает или показывает битые плитки. Применяется со следующего сеанса.</string>
     <string name="mode_return_after_game">Возвращаться в DroidDeck после игры</string>
     <string name="mode_return_after_game_hint">Когда игра, запущенная из DroidDeck или другого лаунчера, закрывается, Steam корректно завершает работу (сначала синхронизирует облачные сохранения), и вы возвращаетесь туда. Выкл.: остаётесь в Steam.</string>
     <string name="mode_shader_precache">Предварительное кэширование шейдеров</string>
@@ -475,10 +477,10 @@
     <string name="common_size_mb">%1$.1f МБ</string>
     <string name="comp_runtime_driver">Драйвер среды выполнения</string>
     <string name="comp_runtime_driver_hint">Используется Steam, играми и рабочим столом. Вступит в силу в следующей сессии.</string>
-    <string name="comp_import_turnip">Импорт Turnip zip…</string>
+    <string name="comp_import_turnip">Импорт ZIP драйвера среды выполнения…</string>
     <string name="comp_display_driver">Драйвер дисплея</string>
     <string name="comp_display_driver_hint">Отвечает за вывод изображения на экран в обоих режимах. Вступит в силу после перезапуска приложения.</string>
-    <string name="comp_import_adrenotools">Импорт AdrenoTools zip…</string>
+    <string name="comp_import_adrenotools">Импорт ZIP драйвера отображения…</string>
     <string name="comp_never">никогда</string>
     <string name="comp_nightlies_checked">Nightlies проверены: %1$s</string>
     <string name="comp_title">Компоненты</string>
@@ -3855,4 +3857,24 @@
     <string name="wow_chat_listening">Слушаю…</string>
     <string name="wow_chat_voice_unavailable">Голосовой ввод недоступен на этом устройстве.</string>
     <string name="wow_chat_mic_denied">Для голосового ввода нужен доступ к микрофону.</string>
+    <string name="sources_component_title">Источники компонентов</string>
+    <string name="sources_updates_title">Источники обновлений</string>
+    <string name="sources_repository">Владелец/репозиторий на GitHub</string>
+    <string name="sources_catalog_branch">Ветка каталога (необязательно)</string>
+    <string name="sources_catalog_branch_default">Оставьте поле пустым, чтобы использовать ветку репозитория по умолчанию.</string>
+    <string name="sources_add">Добавить репозиторий</string>
+    <string name="sources_remove">Удалить %1$s</string>
+    <string name="sources_hide">Скрыть %1$s</string>
+    <string name="sources_show">Показать %1$s</string>
+    <string name="sources_save">Сохранить</string>
+    <string name="sources_saving">Сохранение…</string>
+    <string name="sources_hidden_note">Скрытые источники не проверяются, а доступные загрузки из них не отображаются. Скачанные компоненты остаются доступными.</string>
+    <string name="sources_load_error">Не удалось прочитать источники репозиториев. Закройте это меню и повторите попытку.</string>
+    <string name="sources_github_rate_limited">GitHub ограничивает частоту проверки источников. Повторите попытку через несколько минут.</string>
+    <string name="sources_update_catalog_missing">Не удалось найти источник или его каталог обновлений. Используйте общедоступный репозиторий, в котором catalog.json опубликован в выбранной ветке или в ветке по умолчанию.</string>
+    <string name="sources_save_error">Не удалось сохранить источники репозиториев. Проверьте, нет ли дубликатов, и повторите попытку.</string>
+    <string name="sources_invalid_repository">Используйте формат owner/repository или HTTPS-адрес репозитория на GitHub.</string>
+    <string name="sources_invalid_catalog_branch">Введите допустимое имя ветки Git или оставьте поле пустым, чтобы использовать ветку по умолчанию.</string>
+    <string name="sources_update_from">Обновлять из</string>
+    <string name="sources_selected_unavailable">Выбранный источник скрыт или удалён</string>
 </resources>

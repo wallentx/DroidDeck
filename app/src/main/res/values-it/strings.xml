@@ -343,6 +343,8 @@
     <string name="mode_client">Client</string>
     <string name="mode_mangoapp">Overlay prestazioni</string>
     <string name="mode_mangoapp_hint">Disattivalo se i giochi vanno in crash o diventano neri in modalità Deck. Si applica dalla prossima sessione.</string>
+    <string name="mode_steam_ui_software">Interfaccia Steam software</string>
+    <string name="mode_steam_ui_software_hint">Disegna i menu di Steam con la CPU invece della GPU. Più lento; attivalo se l\'interfaccia di Steam si blocca o mostra riquadri rotti. Si applica dalla prossima sessione.</string>
     <string name="mode_return_after_game">Torna a DroidDeck dopo un gioco</string>
     <string name="mode_return_after_game_hint">Quando si chiude un gioco avviato da DroidDeck o da un altro launcher, Steam esce in modo pulito (prima termina il salvataggio nel cloud) e torni lì. Disattivo: resti in Steam.</string>
     <string name="mode_shader_precache">Pre-caching degli shader</string>
@@ -3733,4 +3735,24 @@
     <string name="wow_chat_listening">In ascolto…</string>
     <string name="wow_chat_voice_unavailable">La digitazione vocale non è disponibile su questo dispositivo.</string>
     <string name="wow_chat_mic_denied">Per la digitazione vocale serve l\'accesso al microfono.</string>
+    <string name="sources_component_title">Fonti dei componenti</string>
+    <string name="sources_updates_title">Fonti degli aggiornamenti</string>
+    <string name="sources_repository">Proprietario/repository di GitHub</string>
+    <string name="sources_catalog_branch">Branch del catalogo (facoltativo)</string>
+    <string name="sources_catalog_branch_default">Lascia vuoto per usare il branch predefinito del repository.</string>
+    <string name="sources_add">Aggiungi repository</string>
+    <string name="sources_remove">Rimuovi %1$s</string>
+    <string name="sources_hide">Nascondi %1$s</string>
+    <string name="sources_show">Mostra %1$s</string>
+    <string name="sources_save">Salva</string>
+    <string name="sources_saving">Salvataggio…</string>
+    <string name="sources_hidden_note">Le fonti nascoste non vengono controllate e i loro download disponibili non vengono mostrati. I componenti già scaricati restano disponibili.</string>
+    <string name="sources_load_error">Impossibile leggere le fonti dei repository. Chiudi questo menu e riprova.</string>
+    <string name="sources_github_rate_limited">GitHub limita la frequenza di aggiornamento delle fonti. Riprova tra qualche minuto.</string>
+    <string name="sources_update_catalog_missing">Impossibile trovare questa fonte o il suo catalogo degli aggiornamenti. Usa un repository pubblico che pubblica catalog.json nel branch predefinito o in quello selezionato.</string>
+    <string name="sources_save_error">Impossibile salvare le fonti dei repository. Controlla che non ci siano repository duplicati e riprova.</string>
+    <string name="sources_invalid_repository">Usa owner/repository o un URL HTTPS di un repository su GitHub.</string>
+    <string name="sources_invalid_catalog_branch">Inserisci un nome di branch Git valido o lascia vuoto per usare il branch predefinito.</string>
+    <string name="sources_update_from">Aggiorna da</string>
+    <string name="sources_selected_unavailable">La fonte selezionata è nascosta o è stata rimossa</string>
 </resources>
