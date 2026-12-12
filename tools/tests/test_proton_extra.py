@@ -239,7 +239,8 @@ class ProtonExtraTest(unittest.TestCase):
         session = (BIN / "droiddeck-session").read_text()
         visible = re.search(r"^proton_source_visible\(\) \{\n.*?^\}", session, re.M | re.S).group()
         start = session.index("    _dd_proton_root=$steam_root\n")
-        end = session.index('    if [ -s "$HOME/.dd-steam-urls" ]; then', start)
+        queue = session.index('    if [ -s "$HOME/.dd-proton-extra" ]; then', start)
+        end = session.index("\n    fi\n", queue) + len("\n    fi\n")
         script = visible + "\n" + r'''
 set -e
 steam_root="$HOME/x64"
