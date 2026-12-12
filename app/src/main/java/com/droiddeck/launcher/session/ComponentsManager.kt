@@ -412,7 +412,7 @@ object ComponentsManager {
 
     fun protons(context: Context): List<Proton> = discoverProtons(context)
 
-    private fun discoverProtons(context: Context, pendingIds: MutableSet<String>? = null): List<Proton> {
+    private fun discoverProtons(context: Context, pendingDirectories: MutableSet<String>? = null): List<Proton> {
         val found = LinkedHashMap<String, Proton>()
         val bases = listOf(File(steam(context), "compatibilitytools.d") to false) +
             libraryRoots(context).map { File(it, "steamapps/common") to true }
@@ -421,7 +421,7 @@ object ComponentsManager {
             val entries = base.listFiles()?.sortedBy { it.name } ?: continue
             for (dir in entries) {
                 if (ProtonExtras.registrationPending(dir)) {
-                    pendingIds?.add(safeName(dir.name))
+                    pendingDirectories?.add(dir.name)
                     continue
                 }
                 if (!isProtonTree(dir)) continue
@@ -1010,8 +1010,9 @@ object ComponentsManager {
         val queued = state.sub("queued")
         if (queued.length() == 0) return emptyList()
         val done = mutableListOf<String>()
-        val pendingIds = mutableSetOf<String>()
-        val all = discoverProtons(context, pendingIds)
+        val pending = mutableSetOf<String>()
+        val all = discoverProtons(context, pending)
+        val pendingIds = pending.mapTo(HashSet(), ::safeName)
         for (pid in queued.keys().asSequence().toList()) {
             if (pid in pendingIds) continue
             val p = all.firstOrNull { it.id == pid }
@@ -1077,11 +1078,15 @@ object ComponentsManager {
     internal fun liveOnAny(key: String, entry: JSONObject, installs: List<Proton>?): Boolean =
         installs?.any { liveSelection(key, entry, it) } == true
 
-    private class PackageOwners(val installed: List<Proton>, val pending: Set<String> = emptySet()) {
-        val byId = installed.groupBy { it.id }
+    private class PackageOwners(val installed: List<Proton>, pending: Set<String> = emptySet()) {
+        val toolDirectories = installed.map { it.dir.name } + pending
+        private val byId = installed.groupBy { it.id }
+        private val pendingIds = pending.mapTo(HashSet()) { safeName(it) }
 
         fun holds(key: String, entry: JSONObject, id: String): Boolean =
-            (key == "queued" && id in pending) || liveOnAny(key, entry, byId[id])
+            id in pendingIds || liveOnAny(key, entry, byId[id])
+
+        fun nameForId(id: String): String = byId[id]?.firstOrNull()?.name ?: id
     }
 
     private fun packageOwners(context: Context): PackageOwners {
@@ -1089,18 +1094,17 @@ object ComponentsManager {
         return PackageOwners(discoverProtons(context, pending), pending)
     }
 
-    // An installed tool that launches with `name` as the stored twin of a game's FEX choice (a Linux choice on
-    // DroidDeck-Bionic, a -bionic one on another Proton): deleting the twin would drop that choice for that tool.
+    // A game's FEX choice needs its stored twin when a Proton uses the other ABI.
     internal fun twinUser(
-        state: JSONObject, installed: List<Proton>, name: String, twin: (String) -> String? = ::fexTwin,
+        state: JSONObject, toolDirectories: List<String>, name: String, twin: (String) -> String? = ::fexTwin,
         releaseName: (String) -> String = { it },
-    ): Proton? {
+    ): String? {
         val profiles = state.optJSONObject("profiles") ?: return null
         for (scope in profiles.keys()) {
             val chosen = profiles.optJSONObject(scope)?.optString("fex")?.takeIf { it.isNotEmpty() } ?: continue
             if (twin(chosen) != name) continue
             val release = releaseName(chosen)
-            installed.firstOrNull { !fexFits(it.dir.name, release) }?.let { return it }
+            toolDirectories.firstOrNull { !fexFits(it, release) }?.let { return it }
         }
         return null
     }
@@ -1132,7 +1136,7 @@ object ComponentsManager {
                 names.add(file)
                 if (comp == "fex") twin(file)?.let { other ->
                     val release = releaseName(file)
-                    if (owners.installed.any { !fexFits(it.dir.name, release) }) names.add(other)
+                    if (owners.toolDirectories.any { !fexFits(it, release) }) names.add(other)
                 }
             }
         }
@@ -1185,7 +1189,7 @@ object ComponentsManager {
                 for (comp in comps.keys()) {
                     val entry = comps.optJSONObject(comp) ?: continue
                     check(entry.optString("file") != name || !owners.holds(key, entry, pid)) {
-                        context.getString(R.string.cmgr_package_in_use, name, owners.byId[pid]?.firstOrNull()?.name ?: pid)
+                        context.getString(R.string.cmgr_package_in_use, name, owners.nameForId(pid))
                     }
                 }
             }
@@ -1318,8 +1322,11 @@ object ComponentsManager {
         val name = safeName(file)
         val state = loadState(context)
         val owners = packageOwners(context)
-        val twinTool = twinUser(state, owners.installed, name, storedTwinLookup(context)) { storedReleaseName(context, it) }
-        check(twinTool == null) { context.getString(R.string.cmgr_package_in_use, name, twinTool?.name ?: "") }
+        val twinTool = twinUser(state, owners.toolDirectories, name, storedTwinLookup(context)) { storedReleaseName(context, it) }
+        if (twinTool != null) {
+            val toolName = owners.installed.firstOrNull { it.dir.name == twinTool }?.name ?: twinTool
+            error(context.getString(R.string.cmgr_package_in_use, name, toolName))
+        }
         var changed = false
         for (key in listOf("queued", "active")) {
             val byProton = state.sub(key)
@@ -1328,7 +1335,9 @@ object ComponentsManager {
                 for (comp in comps.keys().asSequence().toList()) {
                     val entry = comps.optJSONObject(comp) ?: continue
                     if (entry.optString("file") != name) continue
-                    check(!owners.holds(key, entry, pid)) { context.getString(R.string.cmgr_package_in_use, name, owners.byId[pid]?.firstOrNull()?.name ?: pid) }
+                    check(!owners.holds(key, entry, pid)) {
+                        context.getString(R.string.cmgr_package_in_use, name, owners.nameForId(pid))
+                    }
                     comps.remove(comp)
                     changed = true
                 }
@@ -1765,13 +1774,16 @@ object ComponentsManager {
             packageInfo(context, file, validateArchive = true).comp == item.comp
     }.getOrDefault(false)
 
-    private fun readProvenance(file: File): JSONObject? = runCatching {
-        val receiptFile = provenanceFile(file)
-        if (!receiptFile.isFile || receiptFile.length() !in 1..64L * 1024) return null
-        AtomicFile(receiptFile).openRead().use {
-            JSONObject(RepositorySources.readBounded(it, 64 * 1024).toString(Charsets.UTF_8))
-        }.takeIf { it.optInt("schema") == 1 && it.optLong("size") == file.length() }
-    }.getOrNull()
+    // AtomicFile.openRead() can discard an in-progress write's staging file.
+    private fun readProvenance(file: File): JSONObject? = synchronized(lock) {
+        runCatching {
+            val receiptFile = provenanceFile(file)
+            if (!receiptFile.isFile || receiptFile.length() !in 1..64L * 1024) return@synchronized null
+            AtomicFile(receiptFile).openRead().use {
+                JSONObject(RepositorySources.readBounded(it, 64 * 1024).toString(Charsets.UTF_8))
+            }.takeIf { it.optInt("schema") == 1 && it.optLong("size") == file.length() }
+        }.getOrNull()
+    }
 
     internal fun storedReleaseName(context: Context, file: String): String =
         readProvenance(File(packagesDir(context), safeName(file)))?.optString("name")?.takeIf(String::isNotEmpty) ?: file

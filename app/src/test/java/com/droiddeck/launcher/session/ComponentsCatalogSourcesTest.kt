@@ -16,6 +16,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -37,7 +38,9 @@ import java.nio.file.LinkOption
 import java.nio.file.attribute.BasicFileAttributes
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlin.concurrent.thread
 
 @RunWith(RobolectricTestRunner::class)
@@ -167,6 +170,38 @@ class ComponentsCatalogSourcesTest {
         ComponentsManager.catalogRefresher = { _, comp, source, _ -> listOf(item(comp, source, "dxvk.wcp")) }
         val expected = ComponentsManager.catalog(context, true, setOf("dxvk")).items.single()
         assertEquals(expected, ComponentsManager.catalog(context, false, setOf("dxvk")).items.single())
+    }
+
+    @Test
+    @Config(sdk = [34])
+    fun readingPackageProvenanceWaitsForTheReceiptWriter() {
+        val packages = File(context.filesDir, "components/packages").apply { mkdirs() }
+        val archive = File(packages, "legacy.wcp").apply { writeText("stored archive") }
+        val receiptFile = File(packages, "${archive.name}.source.json")
+        fun receipt(name: String) = JSONObject().put("schema", 1).put("size", archive.length()).put("name", name)
+            .toString().toByteArray()
+        RepositorySources.atomicWrite(receiptFile, receipt("previous.wcp"))
+        assertEquals("previous.wcp", ComponentsManager.storedReleaseName(context, archive.name))
+
+        val readerStarted = CountDownLatch(1)
+        val read = FutureTask { ComponentsManager.storedReleaseName(context, archive.name) }
+        ComponentsManager.withLock {
+            val atomic = AtomicFile(receiptFile)
+            val output = atomic.startWrite()
+            try {
+                output.write(receipt("current.wcp"))
+                thread(isDaemon = true) {
+                    readerStarted.countDown()
+                    read.run()
+                }
+                assertTrue(readerStarted.await(5, TimeUnit.SECONDS))
+                assertThrows(TimeoutException::class.java) { read.get(150, TimeUnit.MILLISECONDS) }
+            } finally {
+                atomic.finishWrite(output)
+            }
+        }
+        assertEquals("current.wcp", read.get(5, TimeUnit.SECONDS))
+        assertEquals("current.wcp", JSONObject(receiptFile.readText()).getString("name"))
     }
 
     @Test

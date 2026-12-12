@@ -98,10 +98,10 @@ class ComponentsBionicFexTest {
 
     @Test fun aTwinAGameChoiceStillNeedsCannotBeDeletedAsUnused() {
         val state = JSONObject().put("profiles", JSONObject().put("42", JSONObject().put("fex", "FEXCore-2611.1-linux.wcp")))
-        assertEquals(bionicTool, ComponentsManager.twinUser(state, listOf(proton(ownTool), proton(bionicTool)), "FEXCore-2611.1-bionic.wcp")?.dir?.name)
-        assertEquals(null, ComponentsManager.twinUser(state, listOf(proton(ownTool)), "FEXCore-2611.1-bionic.wcp"))
-        assertEquals(null, ComponentsManager.twinUser(state, listOf(proton(ownTool), proton(bionicTool)), "FEXCore-2610-bionic.wcp"))
-        assertEquals(null, ComponentsManager.twinUser(JSONObject(), listOf(proton(bionicTool)), "FEXCore-2611.1-bionic.wcp"))
+        assertEquals(bionicTool, ComponentsManager.twinUser(state, listOf(ownTool, bionicTool), "FEXCore-2611.1-bionic.wcp"))
+        assertNull(ComponentsManager.twinUser(state, listOf(ownTool), "FEXCore-2611.1-bionic.wcp"))
+        assertNull(ComponentsManager.twinUser(state, listOf(ownTool, bionicTool), "FEXCore-2610-bionic.wcp"))
+        assertNull(ComponentsManager.twinUser(JSONObject(), listOf(bionicTool), "FEXCore-2611.1-bionic.wcp"))
     }
 
     @Test fun launchAndDeletionUseTheInstalledOfficialTwinWithoutFetchingTheCatalog() {
@@ -130,8 +130,8 @@ class ComponentsBionicFexTest {
         assertEquals(bionicFile.name, ComponentsManager.launchStoredFex(context, bionicTool, bionicFile.name))
         assertEquals(official.name, ComponentsManager.launchStoredFex(context, ownTool, bionicFile.name))
         assertEquals(setOf(bionicFile.name, official.name), ComponentsManager.packagesInUse(state, protons, lookup, name))
-        assertEquals(ownTool, ComponentsManager.twinUser(state, protons, official.name, lookup, name)?.dir?.name)
-        assertNull(ComponentsManager.twinUser(state, protons, wrong.name, lookup, name))
+        assertEquals(ownTool, ComponentsManager.twinUser(state, listOf(bionicTool, ownTool), official.name, lookup, name))
+        assertNull(ComponentsManager.twinUser(state, listOf(bionicTool, ownTool), wrong.name, lookup, name))
         assertTrue(official.delete())
         assertEquals(legacy.name, ComponentsManager.launchStoredFex(context, ownTool, bionicFile.name))
         assertTrue(legacy.delete())

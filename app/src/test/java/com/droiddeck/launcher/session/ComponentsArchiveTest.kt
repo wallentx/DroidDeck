@@ -156,6 +156,63 @@ class ComponentsArchiveTest {
     }
 
     @Test
+    fun pendingRegistrationProtectsAnActivePackageUntilTheOwnerIsRemoved() {
+        val tool = proton("root/.local/share/Steam/compatibilitytools.d/Repairing Extra")
+        val id = ComponentsManager.safeName(tool.name)
+        val source = File(context.cacheDir, "active-dxvk.wcp").also { writeWcp(it) }
+        val archive = ComponentsManager.importPackage(context, source, source.name).file
+        ComponentsManager.swap(context, id, archive)
+        val choices = ComponentsManager.activeChoices(context)
+        assertEquals(archive, choices.getValue(id).getValue("dxvk").file)
+
+        val marker = File(tool, ".droiddeck-registration-pending").apply { createNewFile() }
+        assertTrue(ComponentsManager.protons(context).isEmpty())
+        assertTrue(ComponentsManager.stored(context).packages.single().inUse)
+        assertFalse(ComponentsManager.deleteUnused(context, archive))
+        assertThrows(IllegalStateException::class.java) { ComponentsManager.deletePackage(context, archive) }
+        val replacement = File(context.cacheDir, "replacement.wcp").also { writeWcp(it, repeatRoot = true) }
+        assertThrows(IllegalStateException::class.java) { ComponentsManager.importPackage(context, replacement, archive) }
+        assertEquals(choices, ComponentsManager.activeChoices(context))
+
+        assertTrue(marker.delete())
+        assertEquals(id, ComponentsManager.protons(context).single().id)
+        assertEquals(choices, ComponentsManager.activeChoices(context))
+        assertEquals(setOf(archive), ComponentsManager.selectedPackages(context))
+        assertTrue(marker.createNewFile())
+        assertTrue(tool.deleteRecursively())
+        assertTrue(ComponentsManager.deleteUnused(context, archive))
+        assertFalse(ComponentsManager.activeChoices(context).containsKey(id))
+    }
+
+    @Test
+    fun pendingLinuxProtonProtectsTheStoredTwinOfAGameFexChoice() {
+        val steam = "root/.local/share/Steam/compatibilitytools.d"
+        val bionicTool = proton("$steam/DroidDeck-Bionic")
+        val linuxTool = proton("$steam/Repairing Extra")
+        val marker = File(linuxTool, ".droiddeck-registration-pending").apply { createNewFile() }
+        val bionic = "FEXCore-2611.1-bionic.wcp"
+        val linux = "FEXCore-2611.1-linux.wcp"
+        val packages = File(context.filesDir, "components/packages")
+        writeWcp(File(packages, bionic), type = "FEXCore-Bionic")
+        writeWcp(File(packages, linux), type = "FEXCore-Linux")
+        File(packages.parentFile, "state.json").writeText(JSONObject()
+            .put("profiles", JSONObject().put("42", JSONObject().put("fex", bionic))).toString())
+
+        assertEquals(bionicTool.name, ComponentsManager.protons(context).single().dir.name)
+        assertEquals(setOf(bionic, linux), ComponentsManager.selectedPackages(context))
+        assertTrue(ComponentsManager.stored(context).packages.single { it.pkg.file == linux }.inUse)
+        assertFalse(ComponentsManager.deleteUnused(context, linux))
+        assertThrows(IllegalStateException::class.java) { ComponentsManager.deletePackage(context, linux) }
+
+        assertTrue(marker.delete())
+        assertEquals(linux, ComponentsManager.launchStoredFex(context, linuxTool.name, bionic))
+        assertTrue(linuxTool.deleteRecursively())
+        assertEquals(setOf(bionic), ComponentsManager.selectedPackages(context))
+        assertTrue(ComponentsManager.deleteUnused(context, linux))
+        assertEquals(bionic, ComponentsManager.gameComponents(context, "42")["fex"])
+    }
+
+    @Test
     fun directoryNormalizationKeepsFileAndTraversalChecks() {
         assertEquals("", ComponentsManager.safeArchivePath("./", isDirectory = true))
         assertEquals("", ComponentsManager.safeArchivePath(".", isDirectory = true))
@@ -218,9 +275,10 @@ class ComponentsArchiveTest {
         beforeProfile: Boolean = false,
         repeatRoot: Boolean = false,
         repeatDirectory: Boolean = false,
+        type: String = "DXVK-Linux",
     ) {
         file.parentFile!!.mkdirs()
-        val profile = JSONObject().put("type", "DXVK-Linux").put("versionName", "1.10.3")
+        val profile = JSONObject().put("type", type).put("versionName", "1.10.3")
             .put("description", "Directory archive fixture").toString().toByteArray()
         TarArchiveOutputStream(ZstdOutputStream(file.outputStream())).use { tar ->
             fun entry(header: TarArchiveEntry, bytes: ByteArray = byteArrayOf()) {
