@@ -123,6 +123,39 @@ class ComponentsArchiveTest {
     }
 
     @Test
+    fun pendingQueueProtectsItsArchiveFromDeletionAndReplacementUntilTheOwnerIsRemoved() {
+        val tool = proton("root/.local/share/Steam/compatibilitytools.d/Pending Extra")
+        val id = ComponentsManager.safeName(tool.name)
+        File(tool, ".droiddeck-registration-pending").createNewFile()
+        val archive = File(context.cacheDir, "pending-dxvk.wcp").also { writeWcp(it) }
+        val installed = ComponentsManager.importPackage(context, archive, archive.name)
+        val unrelated = ComponentsManager.importPackage(context, archive, "removed-dxvk.wcp")
+        fun queued(file: String) = JSONObject().put("dxvk", JSONObject().put("kind", "package").put("file", file))
+        val state = File(context.filesDir, "components/state.json")
+        state.writeText(JSONObject().put("queued", JSONObject()
+            .put(id, queued(installed.file)).put("removed", queued(unrelated.file))).toString())
+
+        assertTrue(ComponentsManager.protons(context).isEmpty())
+        val packages = ComponentsManager.stored(context).packages.associate { it.pkg.file to it.inUse }
+        assertEquals(mapOf(installed.file to true, unrelated.file to false), packages)
+        assertEquals(setOf(installed.file), ComponentsManager.selectedPackages(context))
+        assertTrue(ComponentsManager.deleteUnused(context, unrelated.file))
+        assertFalse(ComponentsManager.isStored(context, unrelated.file))
+        assertFalse(ComponentsManager.deleteUnused(context, installed.file))
+        assertThrows(IllegalStateException::class.java) { ComponentsManager.deletePackage(context, installed.file) }
+        val replacement = File(context.cacheDir, "new.wcp").also { writeWcp(it, repeatRoot = true) }
+        assertThrows(IllegalStateException::class.java) { ComponentsManager.importPackage(context, replacement, installed.file) }
+        assertEquals(Hashes.sha256(archive), Hashes.sha256(File(state.parentFile, "packages/${installed.file}")))
+        assertEquals(installed.file, JSONObject(state.readText()).getJSONObject("queued")
+            .getJSONObject(id).getJSONObject("dxvk").getString("file"))
+
+        assertTrue(tool.deleteRecursively())
+        assertTrue(ComponentsManager.deleteUnused(context, installed.file))
+        assertFalse(ComponentsManager.isStored(context, installed.file))
+        assertFalse(JSONObject(state.readText()).getJSONObject("queued").has(id))
+    }
+
+    @Test
     fun directoryNormalizationKeepsFileAndTraversalChecks() {
         assertEquals("", ComponentsManager.safeArchivePath("./", isDirectory = true))
         assertEquals("", ComponentsManager.safeArchivePath(".", isDirectory = true))

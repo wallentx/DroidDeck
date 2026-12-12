@@ -1077,6 +1077,18 @@ object ComponentsManager {
     internal fun liveOnAny(key: String, entry: JSONObject, installs: List<Proton>?): Boolean =
         installs?.any { liveSelection(key, entry, it) } == true
 
+    private class PackageOwners(val installed: List<Proton>, val pending: Set<String> = emptySet()) {
+        val byId = installed.groupBy { it.id }
+
+        fun holds(key: String, entry: JSONObject, id: String): Boolean =
+            (key == "queued" && id in pending) || liveOnAny(key, entry, byId[id])
+    }
+
+    private fun packageOwners(context: Context): PackageOwners {
+        val pending = mutableSetOf<String>()
+        return PackageOwners(discoverProtons(context, pending), pending)
+    }
+
     // An installed tool that launches with `name` as the stored twin of a game's FEX choice (a Linux choice on
     // DroidDeck-Bionic, a -bionic one on another Proton): deleting the twin would drop that choice for that tool.
     internal fun twinUser(
@@ -1096,8 +1108,11 @@ object ComponentsManager {
     internal fun packagesInUse(
         state: JSONObject, installed: List<Proton>, twin: (String) -> String? = ::fexTwin,
         releaseName: (String) -> String = { it },
+    ): Set<String> = packagesInUse(state, PackageOwners(installed), twin, releaseName)
+
+    private fun packagesInUse(
+        state: JSONObject, owners: PackageOwners, twin: (String) -> String?, releaseName: (String) -> String,
     ): Set<String> {
-        val byId = installed.groupBy { it.id }
         val names = HashSet<String>()
         for (key in listOf("active", "queued")) {
             val byProton = state.optJSONObject(key) ?: continue
@@ -1105,7 +1120,7 @@ object ComponentsManager {
                 val comps = byProton.optJSONObject(pid) ?: continue
                 for (comp in comps.keys()) {
                     val entry = comps.optJSONObject(comp) ?: continue
-                    if (liveOnAny(key, entry, byId[pid])) entry.optString("file").takeIf { it.isNotEmpty() }?.let(names::add)
+                    if (owners.holds(key, entry, pid)) entry.optString("file").takeIf { it.isNotEmpty() }?.let(names::add)
                 }
             }
         }
@@ -1117,7 +1132,7 @@ object ComponentsManager {
                 names.add(file)
                 if (comp == "fex") twin(file)?.let { other ->
                     val release = releaseName(file)
-                    if (installed.any { !fexFits(it.dir.name, release) }) names.add(other)
+                    if (owners.installed.any { !fexFits(it.dir.name, release) }) names.add(other)
                 }
             }
         }
@@ -1133,8 +1148,9 @@ object ComponentsManager {
 
     fun stored(context: Context): Stored = synchronized(lock) {
         val state = loadState(context)
-        val installed = protons(context).distinctBy { it.id }.associateBy { it.id }
-        val used = packagesInUse(state, protons(context), storedTwinLookup(context)) { storedReleaseName(context, it) }
+        val owners = packageOwners(context)
+        val installed = owners.installed.distinctBy { it.id }.associateBy { it.id }
+        val used = packagesInUse(state, owners, storedTwinLookup(context)) { storedReleaseName(context, it) }
         val originals = originalsDir(context).listFiles()?.filter { it.isDirectory }?.flatMap { proton ->
             proton.listFiles()?.filter { it.isDirectory }?.flatMap { version ->
                 COMPONENTS.mapNotNull { comp ->
@@ -1161,15 +1177,15 @@ object ComponentsManager {
     }
 
     private fun checkPackageUnused(context: Context, state: JSONObject, name: String) {
-        val installed = protons(context).groupBy { it.id }
+        val owners = packageOwners(context)
         for (key in listOf("queued", "active")) {
             val byProton = state.sub(key)
             for (pid in byProton.keys()) {
                 val comps = byProton.optJSONObject(pid) ?: continue
                 for (comp in comps.keys()) {
                     val entry = comps.optJSONObject(comp) ?: continue
-                    check(entry.optString("file") != name || !liveOnAny(key, entry, installed[pid])) {
-                        context.getString(R.string.cmgr_package_in_use, name, installed[pid]?.firstOrNull()?.name ?: pid)
+                    check(entry.optString("file") != name || !owners.holds(key, entry, pid)) {
+                        context.getString(R.string.cmgr_package_in_use, name, owners.byId[pid]?.firstOrNull()?.name ?: pid)
                     }
                 }
             }
@@ -1301,9 +1317,9 @@ object ComponentsManager {
     fun deletePackage(context: Context, file: String): String = synchronized(lock) {
         val name = safeName(file)
         val state = loadState(context)
-        val twinTool = twinUser(state, protons(context), name, storedTwinLookup(context)) { storedReleaseName(context, it) }
+        val owners = packageOwners(context)
+        val twinTool = twinUser(state, owners.installed, name, storedTwinLookup(context)) { storedReleaseName(context, it) }
         check(twinTool == null) { context.getString(R.string.cmgr_package_in_use, name, twinTool?.name ?: "") }
-        val installed = protons(context).groupBy { it.id }
         var changed = false
         for (key in listOf("queued", "active")) {
             val byProton = state.sub(key)
@@ -1312,7 +1328,7 @@ object ComponentsManager {
                 for (comp in comps.keys().asSequence().toList()) {
                     val entry = comps.optJSONObject(comp) ?: continue
                     if (entry.optString("file") != name) continue
-                    check(!liveOnAny(key, entry, installed[pid])) { context.getString(R.string.cmgr_package_in_use, name, installed[pid]?.firstOrNull()?.name ?: pid) }
+                    check(!owners.holds(key, entry, pid)) { context.getString(R.string.cmgr_package_in_use, name, owners.byId[pid]?.firstOrNull()?.name ?: pid) }
                     comps.remove(comp)
                     changed = true
                 }
@@ -1950,13 +1966,13 @@ object ComponentsManager {
     }
 
     fun selectedPackages(context: Context): Set<String> = synchronized(lock) {
-        packagesInUse(loadState(context), protons(context), storedTwinLookup(context)) { storedReleaseName(context, it) }
+        packagesInUse(loadState(context), packageOwners(context), storedTwinLookup(context)) { storedReleaseName(context, it) }
     }
 
     fun deleteUnused(context: Context, file: String): Boolean = synchronized(lock) {
         val name = safeName(file)
         val f = File(packagesDir(context), name)
-        if (!f.isFile || name in packagesInUse(loadState(context), protons(context), storedTwinLookup(context)) { storedReleaseName(context, it) }) return false
+        if (!f.isFile || name in selectedPackages(context)) return false
         deletePackage(context, name)
         true
     }
